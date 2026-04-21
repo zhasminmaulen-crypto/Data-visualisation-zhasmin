@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dataset Analyzer</title>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+</head>
+
+<body style="font-family: Arial; padding: 20px;">
+
+<h2>📊 Dataset Analyzer Dashboard</h2>
+
+<input type="file" id="file">
+<button onclick="runAnalysis()">Run Analysis</button>
+
+<hr>
+
+<h3>Correlation Heatmap</h3>
+<div id="heat"></div>
+
+<h3>Histograms (All numeric features)</h3>
+<div id="hists"></div>
+
+<h3>Platform Usage</h3>
+<div id="bar"></div>
+
+<h3>Sleep vs Depression</h3>
+<div id="scatter"></div>
+
+<h3>Sleep vs Addiction (Box Plot)</h3>
+<div id="box"></div>
+
+<script>
+
+async function runAnalysis() {
+
+    const file = document.getElementById("file").files[0];
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const res = await fetch("http://127.0.0.1:8000/analyze", {
+        method: "POST",
+        body: formData
+    });
+
+    const data = await res.json();
+
+    drawAllGraphs(data);
+}
+
+function drawAllGraphs(data) {
+
+    // =========================
+    // HEATMAP
+    // =========================
+    const keys = Object.keys(data.correlation);
+
+    let matrix = keys.map(k1 =>
+        keys.map(k2 => data.correlation[k1][k2])
+    );
+
+    Plotly.newPlot("heat", [{
+        z: matrix,
+        x: keys,
+        y: keys,
+        type: "heatmap"
+    }]);
+
+    // =========================
+    // HISTOGRAMS (ALL NUMERIC)
+    // =========================
+    let histContainer = document.getElementById("hists");
+    histContainer.innerHTML = "";
+
+    for (let col in data.histograms) {
+
+        let div = document.createElement("div");
+        div.style.marginBottom = "30px";
+        histContainer.appendChild(div);
+
+        Plotly.newPlot(div, [{
+            x: data.histograms[col].slice(0, 300),
+            type: "histogram"
+        }], {
+            title: col
+        });
+    }
+
+    // =========================
+    // BAR CHART (platform usage)
+    // =========================
+    if (data.preview) {
+
+        let count = {};
+
+        data.preview.forEach(row => {
+            let p = row.platform_usage;
+            count[p] = (count[p] || 0) + 1;
+        });
+
+        Plotly.newPlot("bar", [{
+            x: Object.keys(count),
+            y: Object.values(count),
+            type: "bar"
+        }]);
+    }
+
+    // =========================
+    // SCATTER (sleep vs depression)
+    // =========================
+    let sleep = [];
+    let depression = [];
+
+    data.preview.forEach(r => {
+        sleep.push(r.sleep_hours);
+        depression.push(r.depression_label);
+    });
+
+    Plotly.newPlot("scatter", [{
+        x: sleep,
+        y: depression,
+        mode: "markers",
+        type: "scatter"
+    }]);
+
+    // =========================
+    // BOX PLOT (sleep vs addiction)
+    // =========================
+    let addiction = data.preview.map(r => r.addiction_level);
+
+    Plotly.newPlot("box", [{
+        y: addiction,
+        type: "box"
+    }]);
+}
+
+</script>
+
+</body>
+</html>
